@@ -17,7 +17,7 @@ OpenF1 REST API  ->  Ingestion (Python)  ->  data/raw (Parquet, partitioned by y
 
 - [x] Project setup
 - [x] Ingestion from OpenF1 to Parquet (laps, tyre stints, pit stops, drivers, results)
-- [ ] PySpark cleaning and transformation
+- [x] PySpark cleaning and transformation (enriched laps, stint summary)
 - [ ] Dashboard (driver comparisons, tyre degradation, pit stops)
 - [ ] Podium predictor
 - [ ] Demo video and write-up
@@ -32,6 +32,12 @@ pip install -r requirements.txt
 python src/ingest.py 2024 --round 1   # one race, quick test
 python src/ingest.py 2024             # full season (about 3-4 minutes)
 python src/ingest.py 2023 2024        # several seasons
+```
+
+Then clean and enrich the data with PySpark (needs Java 17 or newer installed):
+
+```bash
+python src/transform.py               # about 20 seconds for a season
 ```
 
 The free API occasionally returns temporary errors. Files that already exist are
@@ -58,6 +64,20 @@ Every race file has the same fixed schema, so a whole season loads as one table:
 import pandas as pd
 laps = pd.read_parquet("data/raw/laps/year=2024")
 ```
+
+## Processed data (PySpark output)
+
+| Dataset          | One row per        | Added value                                                        |
+|------------------|--------------------|--------------------------------------------------------------------|
+| `laps_enriched`  | lap                | driver and team, tyre compound and age, pit in/out flags, clean-lap flag, gap to the race's best lap |
+| `stint_summary`  | driver tyre stint  | clean laps, average and best lap time, lap-time trend per lap of tyre age |
+
+A lap counts as *clean* when it is not lap 1, not a pit in/out lap, and within 107% of the
+race's median lap time. This removes safety-car laps and incidents. In 2024, 87% of laps are clean.
+
+Note: `lap_time_trend_per_lap` is the slope of lap time against tyre age. Cars get lighter as fuel
+burns, which makes laps faster over a stint, so this understates real tyre wear until fuel
+correction is added.
 
 ## Data source
 
