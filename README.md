@@ -40,6 +40,12 @@ Then clean and enrich the data with PySpark (needs Java 17 or newer installed):
 python src/transform.py               # about 20 seconds for a season
 ```
 
+On Windows, Spark's own file reading and writing needs `winutils.exe` and `hadoop.dll`.
+If `HADOOP_HOME` is not set, the script automatically lets pandas read and write the Parquet
+files while Spark does all the transformations. On Linux, macOS, Docker, or Windows with
+`HADOOP_HOME` set, Spark reads and writes the files itself. Force either mode with
+`F1_PANDAS_IO=1` or `F1_PANDAS_IO=0`. Both produce identical results.
+
 The free API occasionally returns temporary errors. Files that already exist are
 skipped, so if the script reports failures, run the same command again to fill the gaps.
 

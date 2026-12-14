@@ -7,8 +7,13 @@ Writes data/processed/laps_enriched   (one row per lap, with tyre + driver info)
 Usage:
     python src/transform.py
 """
+import os
+import shutil
+import sys
 from pathlib import Path
 
+import pandas as pd
+import pyarrow as pa
 from pyspark.sql import SparkSession, Window
 from pyspark.sql import functions as F
 
@@ -31,8 +36,34 @@ def build_spark() -> SparkSession:
     )
 
 
+def use_pandas_io() -> bool:
+    """Spark's own file reading/writing needs winutils.exe + hadoop.dll on Windows.
+    Without them (no HADOOP_HOME), let pandas read and write the Parquet files and
+    keep Spark for the actual transformations. Set F1_PANDAS_IO=1 or =0 to force."""
+    forced = os.environ.get("F1_PANDAS_IO")
+    if forced is not None:
+        return forced == "1"
+    return sys.platform == "win32" and not os.environ.get("HADOOP_HOME")
+
+
 def read(spark: SparkSession, table: str):
-    return spark.read.parquet(str(RAW / table))
+    if not use_pandas_io():
+        return spark.read.parquet(str(RAW / table))
+    files = sorted((RAW / table).rglob("*.parquet"))
+    if not files:
+        raise SystemExit(f"No data in {RAW / table}. Run: python src/ingest.py 2024")
+    pdf = pd.concat([pd.read_parquet(f) for f in files], ignore_index=True)
+    return spark.createDataFrame(pa.Table.from_pandas(pdf, preserve_index=False))
+
+
+def write(df, name: str) -> None:
+    """Write a DataFrame as Parquet partitioned by year."""
+    path = OUT / name
+    if not use_pandas_io():
+        df.write.mode("overwrite").partitionBy("year").parquet(str(path))
+        return
+    shutil.rmtree(path, ignore_errors=True)
+    df.toPandas().to_parquet(path, partition_cols=["year"], index=False)
 
 
 def build_laps_enriched(spark: SparkSession):
@@ -146,8 +177,9 @@ def main() -> None:
     stint_summary = build_stint_summary(laps_enriched)
 
     OUT.mkdir(parents=True, exist_ok=True)
-    laps_enriched.write.mode("overwrite").partitionBy("year").parquet(str(OUT / "laps_enriched"))
-    stint_summary.write.mode("overwrite").partitionBy("year").parquet(str(OUT / "stint_summary"))
+    print("File I/O:", "pandas (no winutils found)" if use_pandas_io() else "Spark native")
+    write(laps_enriched, "laps_enriched")
+    write(stint_summary, "stint_summary")
 
     n_laps = laps_enriched.count()
     n_clean = laps_enriched.filter("is_clean_lap").count()
