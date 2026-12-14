@@ -18,7 +18,8 @@ OpenF1 REST API  ->  Ingestion (Python)  ->  data/raw (Parquet, partitioned by y
 - [x] Project setup
 - [x] Ingestion from OpenF1 to Parquet (laps, tyre stints, pit stops, drivers, results)
 - [x] PySpark cleaning and transformation (enriched laps, stint summary)
-- [ ] Dashboard (driver comparisons, tyre degradation, pit stops)
+- [x] Streamlit dashboard (pace comparison, tyre strategy, pit stops)
+- [ ] Tyre degradation page (with fuel correction)
 - [ ] Podium predictor
 - [ ] Demo video and write-up
 
@@ -48,6 +49,29 @@ files while Spark does all the transformations. On Linux, macOS, Docker, or Wind
 
 The free API occasionally returns temporary errors. Files that already exist are
 skipped, so if the script reports failures, run the same command again to fill the gaps.
+
+## Dashboard
+
+```bash
+streamlit run src/dashboard.py
+```
+
+It opens in your browser at http://localhost:8501 and reads the Parquet files produced by
+`ingest.py` and `transform.py`.
+
+**Pace comparison**: pick a race and two drivers. Lap-by-lap clean pace, average and best lap,
+and sector averages.
+
+![Pace comparison](docs/dashboard-pace.png)
+
+**Tyre strategy**: every driver's stints for a race, ordered by finishing position.
+
+![Tyre strategy](docs/dashboard-strategy.png)
+
+**Pit stops**: median pit lane time per team over the season (stops over 60 seconds, caused by
+red flags, are excluded), plus the fastest stops.
+
+![Pit stops](docs/dashboard-pits.png)
 
 ## Raw data layout
 
