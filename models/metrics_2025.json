@@ -1,0 +1,55 @@
+{
+  "test_year": 2025,
+  "test_races": 24,
+  "baseline_top3_on_grid": {
+    "avg_correct_of_3": 2.292,
+    "all_3_correct_pct": 33.3,
+    "at_least_2_correct_pct": 95.8
+  },
+  "baseline_championship_order": {
+    "avg_correct_of_3": 2.083,
+    "all_3_correct_pct": 12.5,
+    "at_least_2_correct_pct": 95.8
+  },
+  "form": {
+    "avg_correct_of_3": 2.125,
+    "all_3_correct_pct": 33.3,
+    "at_least_2_correct_pct": 83.3,
+    "auc": 0.913,
+    "brier": 0.0821
+  },
+  "form_feature_importance": {
+    "team_form_points": 0.17800000309944153,
+    "drv_form_finish": 0.1599999964237213,
+    "drv_form_points": 0.15800000727176666,
+    "season_rank_before": 0.11299999803304672,
+    "drv_form_dnf": 0.07500000298023224,
+    "team_form_podium": 0.06499999761581421,
+    "season_points_before": 0.057999998331069946,
+    "drv_form_podium": 0.05400000140070915,
+    "drv_career_races": 0.052000001072883606,
+    "circuit_hist_finish": 0.04899999871850014,
+    "circuit_hist_podium": 0.03700000047683716
+  },
+  "with_grid": {
+    "avg_correct_of_3": 2.417,
+    "all_3_correct_pct": 41.7,
+    "at_least_2_correct_pct": 100.0,
+    "auc": 0.961,
+    "brier": 0.0559
+  },
+  "with_grid_feature_importance": {
+    "grid": 0.36800000071525574,
+    "team_form_points": 0.11400000005960464,
+    "drv_form_points": 0.11100000143051147,
+    "drv_form_finish": 0.0689999982714653,
+    "season_rank_before": 0.054999999701976776,
+    "drv_form_podium": 0.04800000041723251,
+    "season_points_before": 0.0430000014603138,
+    "team_form_podium": 0.0430000014603138,
+    "circuit_hist_finish": 0.03999999910593033,
+    "drv_career_races": 0.03999999910593033,
+    "drv_form_dnf": 0.03500000014901161,
+    "circuit_hist_podium": 0.03400000184774399
+  }
+}

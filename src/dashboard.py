@@ -79,7 +79,7 @@ race_labels = {
     int(r["round"]): f"Round {int(r['round']):02d} · {r['circuit_short_name']}"
     for _, r in season_sessions.iterrows()
 }
-page = st.sidebar.radio("Page", ["Pace comparison", "Tyre strategy", "Pit stops"])
+page = st.sidebar.radio("Page", ["Pace comparison", "Tyre strategy", "Pit stops", "Podium model"])
 st.sidebar.caption("Data: OpenF1 · Processing: PySpark")
 
 
@@ -219,6 +219,66 @@ elif page == "Tyre strategy":
     cA.bar_chart(stops.sort_values(ascending=False))
     cB.subheader("Stints by tyre")
     cB.dataframe(top_compound, width="stretch")
+
+# ---------------------------------------------------------------- page 4
+elif page == "Podium model":
+    import json
+
+    import xgboost as xgb
+
+    st.title("Podium model")
+    metric_files = sorted(Path("models").glob("metrics_*.json"))
+    table_path = PROC / "model_table.parquet"
+    if not metric_files or not table_path.exists():
+        st.info("Run `python src/features.py` and `python src/train.py` first.")
+        st.stop()
+
+    st.caption(
+        "Predicts which three drivers finish on the podium. Each season below was held out and "
+        "predicted by a model trained only on earlier seasons. Score = how many of the real top "
+        "three the model's top three picks contain (3 is perfect)."
+    )
+    rows = []
+    for f in metric_files:
+        m = json.loads(f.read_text())
+        rows.append({
+            "Test season": m["test_year"], "Races": m["test_races"],
+            "Baseline: top 3 on grid": m["baseline_top3_on_grid"]["avg_correct_of_3"],
+            "Model with grid": m["with_grid"]["avg_correct_of_3"],
+            "Model, form only": m["form"]["avg_correct_of_3"],
+            "AUC (with grid)": m["with_grid"]["auc"],
+        })
+    st.dataframe(pd.DataFrame(rows), width="stretch", hide_index=True)
+    st.caption(
+        "The model beats the simple baseline by a small margin. Grid position already explains most "
+        "of a podium, and F1 has real randomness (safety cars, rain, crashes)."
+    )
+
+    latest = json.loads(metric_files[-1].read_text())["test_year"]
+    mt = pd.read_parquet(table_path)
+    mt = mt[(mt.year == latest) & mt.position.notna() & mt.grid.notna()].copy()
+    from features import GRID_FEATURES as feats
+    model = xgb.XGBClassifier()
+    model.load_model(Path("models") / "podium_with_grid.json")
+    mt["p"] = model.predict_proba(mt[feats])[:, 1]
+
+    st.subheader(f"Race by race, {latest} (model never saw this season)")
+    out = []
+    for sk, g in mt.groupby("session_key"):
+        pred = g.nlargest(3, "p")
+        act = g[g.podium == 1].sort_values("position")
+        out.append({
+            "Round": int(g["round"].iloc[0]), "Circuit": g.circuit_short_name.iloc[0],
+            "Predicted top 3": ", ".join(pred.name_acronym),
+            "Actual podium": ", ".join(act.name_acronym),
+            "Correct": int(pred.podium.sum()),
+        })
+    res = pd.DataFrame(out).sort_values("Round")
+    st.dataframe(res, width="stretch", hide_index=True)
+
+    st.subheader("What the model looks at")
+    imp = pd.Series(json.loads(metric_files[-1].read_text())["with_grid_feature_importance"]).sort_values()
+    st.bar_chart(imp)
 
 # ---------------------------------------------------------------- page 3
 else:

@@ -3,3 +3,6 @@ pandas
 pyarrow
 pyspark
 streamlit>=1.50
+xgboost
+scikit-learn
+mlflow

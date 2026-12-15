@@ -53,6 +53,7 @@ FLOAT_COLS = [
     "points", "duration",
 ]
 INT_COLS = [
+    "race_session_key",
     "meeting_key", "session_key", "driver_number", "lap_number", "lap_start",
     "lap_end", "tyre_age_at_start", "stint_number", "position", "number_of_laps",
     "year", "round",
@@ -156,6 +157,36 @@ def ingest_year(year: int, only_round: Optional[int], force: bool) -> None:
         print(f"  {label}: {summary}")
 
 
+def ingest_qualifying(year: int, force: bool) -> None:
+    """Qualifying classification per race weekend (our proxy for the starting grid).
+    Saved as data/raw/quali/year=YYYY/session_<race session key>.parquet so it joins to
+    the race by session_key. Grid penalties are not reflected."""
+    races = get_json("sessions", {"year": year, "session_name": "Race"})
+    races.sort(key=lambda r: r["date_start"])
+    quali = {q["meeting_key"]: q for q in get_json("sessions", {"year": year, "session_name": "Qualifying"})}
+    for round_no, race in enumerate(races, start=1):
+        key = race["session_key"]
+        if file_exists("quali", year, key) and not force:
+            continue
+        q = quali.get(race["meeting_key"])
+        if q is None:
+            continue
+        try:
+            rows = get_json("session_result", {"session_key": q["session_key"]})
+        except Exception as e:
+            failures.append(f"{year} round {round_no} quali")
+            print(f"  round {round_no:02d}: quali FAILED ({e})")
+            continue
+        if not rows:
+            continue
+        df = pd.DataFrame(rows)
+        # Q1/Q2/Q3 time columns can be lists; keep only what we need
+        df = df[[c for c in ["position", "driver_number", "dnf", "dns", "dsq"] if c in df.columns]].copy()
+        df["race_session_key"], df["year"], df["round"] = key, year, round_no
+        save(df, "quali", year, key, force)
+    print(f"{year}: qualifying done")
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description="Ingest F1 data from OpenF1")
     parser.add_argument("years", nargs="*", type=int, default=[2024])
@@ -165,6 +196,8 @@ def main() -> None:
 
     for year in args.years:
         ingest_year(year, args.round, args.force)
+        if args.round is None:
+            ingest_qualifying(year, args.force)
 
     if failures:
         print(f"\n{len(failures)} request(s) failed. Run the same command again to fill the gaps:")

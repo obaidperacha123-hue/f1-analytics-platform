@@ -20,7 +20,7 @@ OpenF1 REST API  ->  Ingestion (Python)  ->  data/raw (Parquet, partitioned by y
 - [x] PySpark cleaning and transformation (enriched laps, stint summary)
 - [x] Streamlit dashboard (pace comparison, tyre strategy, pit stops)
 - [ ] Tyre degradation page (with fuel correction)
-- [ ] Podium predictor
+- [x] Podium predictor (XGBoost, MLflow, time-based backtests 2024 to 2026)
 - [ ] Demo video and write-up
 
 ## Quick start
@@ -32,7 +32,7 @@ pip install -r requirements.txt
 
 python src/ingest.py 2024 --round 1   # one race, quick test
 python src/ingest.py 2024             # full season (about 3-4 minutes)
-python src/ingest.py 2023 2024        # several seasons
+python src/ingest.py 2023 2024 2025 2026   # several seasons (about 20 minutes)
 ```
 
 Then clean and enrich the data with PySpark (needs Java 17 or newer installed):
@@ -72,6 +72,44 @@ and sector averages.
 red flags, are excluded), plus the fastest stops.
 
 ![Pit stops](docs/dashboard-pits.png)
+
+## Podium predictor
+
+Predicts the probability that each driver finishes in the top three.
+
+```bash
+python src/ingest.py 2023 2024 2025 2026   # also downloads qualifying results (starting grid proxy)
+python src/features.py                     # one row per driver per race, no future information
+python src/train.py                        # trains, evaluates, logs to MLflow, saves models
+python src/predict.py --year 2027 --round 1
+```
+
+**Features** (all computed from earlier races only): driver form (points, podium rate, finishing
+position, DNF rate over the last 5 races), team form, driver history at the circuit, championship
+standing before the race, and (for the second model) qualifying position.
+
+**Two models.** *With grid* is used once qualifying is done. *Form only* is used before qualifying
+and is clearly labelled as less accurate.
+
+**Evaluation** is time-based: each season is predicted by a model trained only on earlier seasons.
+Score = how many of the real podium finishers appear in the model's top three picks (3 is perfect).
+
+| Test season | Races | Baseline: top 3 on grid | Model with grid | Model, form only |
+|-------------|-------|-------------------------|-----------------|------------------|
+| 2024        | 24    | 1.96                    | 2.00            | 1.58             |
+| 2025        | 24    | 2.29                    | 2.42            | 2.13             |
+| 2026        | 23    | 1.83                    | 1.87            | 1.52             |
+
+**Honest reading:** the model beats the simple baseline ("the top three on the grid finish on the
+podium") by a small margin in each season, and ranks drivers better overall (AUC 0.92 to 0.96). It
+does not predict races reliably. Grid position explains most of a podium, and F1 has real randomness
+(safety cars, rain, first-lap incidents). With 23 to 24 races per season, differences this small are
+within noise. Predictions before qualifying are weaker than the baseline, and early-season
+predictions are weaker still when the teams' pecking order changes between seasons.
+
+MLflow experiment tracking: `mlflow ui --backend-store-uri sqlite:///mlflow.db`
+
+![Podium model](docs/dashboard-model.png)
 
 ## Raw data layout
 

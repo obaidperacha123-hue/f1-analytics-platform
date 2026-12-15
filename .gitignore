@@ -3,3 +3,6 @@ cache/
 data/
 __pycache__/
 *.pyc
+mlflow.db
+mlruns/
+models/podium_*.json
