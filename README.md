@@ -19,6 +19,7 @@ OpenF1 REST API  ->  Ingestion (Python)  ->  data/raw (Parquet, partitioned by y
 - [x] Ingestion from OpenF1 to Parquet (laps, tyre stints, pit stops, drivers, results)
 - [x] PySpark cleaning and transformation (enriched laps, stint summary)
 - [x] Streamlit dashboard (pace comparison, tyre strategy, pit stops)
+- [x] SQL layer (SQLite database + 8 analytical queries)
 - [ ] Tyre degradation page (with fuel correction)
 - [x] Podium predictor (XGBoost, MLflow, time-based backtests 2024 to 2026)
 - [ ] Demo video and write-up
@@ -110,6 +111,33 @@ predictions are weaker still when the teams' pecking order changes between seaso
 MLflow experiment tracking: `mlflow ui --backend-store-uri sqlite:///mlflow.db`
 
 ![Podium model](docs/dashboard-model.png)
+
+## SQL layer
+
+The same data can be queried with SQL. `to_sql.py` loads everything into a SQLite database
+(`data/f1.db`, about 10 MB, 7 tables with indexes), and `sql/queries.sql` holds 8 analytical queries:
+joins across tables, CTEs and window functions (running championship points, conversion rates,
+pit-lane times by team, and more).
+
+```bash
+python src/to_sql.py          # build data/f1.db
+python src/run_queries.py     # run all queries   (python src/run_queries.py 3 for one)
+```
+
+Example: pole-to-win conversion per season
+
+```sql
+SELECT r.year, COUNT(*) AS races_with_pole,
+       SUM(CASE WHEN res.position = 1 THEN 1 ELSE 0 END) AS pole_sitter_won
+FROM quali q
+JOIN races r     ON r.session_key = q.session_key
+JOIN results res ON res.session_key = q.session_key AND res.driver_number = q.driver_number
+WHERE q.grid = 1
+GROUP BY r.year;
+```
+
+Note: points in this database come from race results only, so sprint points are not included and
+totals are lower than the official standings.
 
 ## Raw data layout
 
