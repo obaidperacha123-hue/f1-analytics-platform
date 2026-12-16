@@ -79,8 +79,18 @@ race_labels = {
     int(r["round"]): f"Round {int(r['round']):02d} · {r['circuit_short_name']}"
     for _, r in season_sessions.iterrows()
 }
+_missing_laps = year not in set(laps.year.unique())
 page = st.sidebar.radio("Page", ["Pace comparison", "Tyre strategy", "Pit stops", "Podium model"])
 st.sidebar.caption("Data: OpenF1 · Processing: PySpark")
+
+
+def require_processed_laps() -> None:
+    if _missing_laps:
+        st.warning(
+            f"The {year} season is downloaded but not processed yet. "
+            "In the project folder run `python src/transform.py`, then refresh this page."
+        )
+        st.stop()
 
 
 def pick_race(key: str) -> int:
@@ -96,6 +106,7 @@ def race_session_key(round_no: int) -> int:
 # ---------------------------------------------------------------- page 1
 if page == "Pace comparison":
     st.title("Pace comparison")
+    require_processed_laps()
     round_no = pick_race("pace_race")
     key = race_session_key(round_no)
 
@@ -224,9 +235,12 @@ elif page == "Tyre strategy":
 elif page == "Podium model":
     import json
 
-    import xgboost as xgb
-
     st.title("Podium model")
+    try:
+        import xgboost as xgb
+    except ImportError:
+        st.error("The xgboost package is not installed. In the project folder run: `python -m pip install xgboost scikit-learn mlflow`")
+        st.stop()
     metric_files = sorted(Path("models").glob("metrics_*.json"))
     table_path = PROC / "model_table.parquet"
     if not metric_files or not table_path.exists():
